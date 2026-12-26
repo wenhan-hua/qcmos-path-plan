@@ -65,11 +65,11 @@ def spacings(swapped):
     out = {}
     c = res['common']; s_pupil = [r['s'] for r in c if r['kind'] == 'pupil'][0]
     out['back aperture -> L1 (beam path)'] = s_of(c, 'L1') - s_pupil
+    out['L1 -> L2 (relay, = f(L1) + f(L2))'] = s_of(c, 'L2') - s_of(c, 'L1')
+    out['L2 -> DM (collimated space)'] = s_of(c, 'DM') - s_of(c, 'L2')
     for br in 'TR':
-        rows = res[br]; lenses = [r for r in rows if r['kind'] == 'lens']; sens = rows[-1]
-        relay, last = lenses[0], lenses[-1]
-        out[f"{br}: L1 -> {relay['name']} (relay f={relay['f']:g})"] = relay['s'] - s_of(c, 'L1')
-        out[f"{br}: {relay['name']} -> {last['name']} (last lens)"] = last['s'] - relay['s']
+        rows = res[br]; last = [r for r in rows if r['kind'] == 'lens'][-1]; sens = rows[-1]
+        out[f"{br}: DM -> {last['name']} (last lens, collimated)"] = last['s'] - s_of(c, 'DM')
         out[f"{br}: {last['name']} -> sensor (f={last['f']:g})"] = sens['s'] - last['s']
         out[f"{br}: sensor focus  alpha / magnification"] = (round(sens['alpha'], 3), round(abs(sens['beta']), 2))
     return out, res
@@ -77,15 +77,15 @@ def spacings(swapped):
 def summary_lines(swapped):
     """Text lines for the key-spacing box in the 2D schematic (computed from the layout, never typed by hand)."""
     sp, res = spacings(swapped)
+    import layout as LY
     L = []
-    pupil_l1 = sp['back aperture -> L1 (beam path)']
-    L.append(f"obj back aperture → L1:  {pupil_l1:.0f}  (must be ≥ 150)")
+    L.append(f"obj back aperture → L1:  {sp['back aperture -> L1 (beam path)']:.0f}  (must be ≥ 150)")
+    L.append(f"L1 → L2:  {sp['L1 -> L2 (relay, = f(L1) + f(L2))']:.0f}  (= 150 + {LY.F_L2:g})   ·   L2 → DM:  {sp['L2 -> DM (collimated space)']:.0f}  (collimated)")
     for br in 'TR':
-        rows = res[br]; lenses = [r for r in rows if r['kind'] == 'lens']; relay, last = lenses[0], lenses[-1]
+        rows = res[br]; last = [r for r in rows if r['kind'] == 'lens'][-1]
         cam = 'qCMOS' if rows[-1].get('model') == 'qcmos' else 'Basler'
-        l1 = [r['s'] for r in res['common'] if r['name'] == 'L1'][0]
-        L.append(f"{cam}:  L1 → relay {relay['f']:g} mm: {relay['s'] - l1:.0f}  (= 150 + {relay['f']:g})")
-        L.append(f"          relay → last lens f={last['f']:g}: {last['s'] - relay['s']:.0f}   ·   last lens → sensor: {rows[-1]['s'] - last['s']:.0f}")
+        dm = [r['s'] for r in res['common'] if r['name'] == 'DM'][0]
+        L.append(f"{cam}:  DM → {last['name']} f={last['f']:g}: {last['s'] - dm:.0f}  (collimated)   ·   → sensor: {rows[-1]['s'] - last['s']:.0f}  ( = f)   ·   M = {abs(rows[-1]['beta']):.1f}×")
     lim = min((r for k in ('common', 'T', 'R') for r in res[k] if 'h_ok' in r), key=lambda r: r['h_ok'])
     if lim['h_ok'] >= O.H_CORNER: L.append(f"full 1×1 mm field passes all optics (NA {O.DEFAULT_NA:g}); tightest: {lim['name']} ±{lim['h_ok']:.2f} mm")
     else: L.append(f"field edge ±0.5 mm passes everywhere (NA {O.DEFAULT_NA:g}); {lim['name']}: corners marginal (±{lim['h_ok']:.2f} vs 0.71)")

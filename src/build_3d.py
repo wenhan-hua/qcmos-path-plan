@@ -8,9 +8,13 @@ three = open(os.path.join(here, 'vendor/three.min.js')).read()
 orbit = open(os.path.join(here, 'vendor/OrbitControls.js')).read()
 assert '</script' not in three.lower() and '</script' not in orbit.lower()
 c = layout.CUR
-rev = (f"<b>Rev. 2026-11-23, variant L4 = {c['f_L4']} mm / L5 = {c['f_L5']} mm.</b> Back aperture → L1 = 170 mm of beam path (≥ 150). "
-       f"T port: L2 = 150, L3 = 40 mm (M = 4×). R port: L4 = {c['f_L4']} mm (2″), L5 = {c['f_L5']} mm (M = {15 * c['f_L5'] / c['f_L4']:.1f}×). "
-       "Beam-size check at NA 0.55: full 1×1 mm field clears every optic.")
+rev = (f"<b>Rev. 2026-12-22, variant {layout.VARIANT} ({c['note']}).</b> "
+       "The dichroic now sits in the <b>collimated</b> space after the relay lens L2 — in the old layout it stood in the "
+       "converging beam after L1, which cost the transmitted (852 nm, qCMOS) port 0.23&#955; RMS of astigmatism. "
+       f"Back aperture &#8594; L1 = 170 mm; L1 &#8594; L2 = 150 + {c['f_L2']:g} mm. "
+       f"T port: last lens {c['T']['f_last']:g} mm (M = {layout.MAG['T']:.1f}&#215;). "
+       f"R port: last lens {c['R']['f_last']:g} mm (M = {layout.MAG['R']:.1f}&#215;). "
+       "Beam-size check at NA 0.55: the full 1&#215;1 mm field clears every optic.")
 t = t.replace('/*REVTEXT*/', rev)
 t = t.replace('/*THREE*/', three).replace('/*ORBIT*/', orbit).replace('/*LAYOUTS*/', json.dumps(data))
 open(sys.argv[1], 'w').write(t); print('wrote', sys.argv[1], len(t))

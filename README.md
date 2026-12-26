@@ -1,123 +1,174 @@
 # qCMOS path plan
 
 Beam-path plan for imaging single atoms in optical tweezers (1 µm waist) onto a **Hamamatsu qCMOS (C15550-22UP)** and a **Basler acA4029-29um**, split by one dichroic mirror.
-Contains 2D diagrams (Inkscape/ComponentLibrary glyphs), a to-scale interactive 3D table layout, and the scripts that generate both.
+Contains 2D figures (to scale), a to-scale interactive 3D table layout, and the scripts that generate and check both.
 
-**Current revision: 2026-11-23**
+**Current revision: 2026-12-22 — "DM in collimated space". This is a redesign, not a tweak: the whole layout after the objective changed.**
+
+## What changed and why
+
+The 2026-11-23 layout put the dichroic **45 mm after L1**, i.e. in the f/13.6 beam converging to the intermediate image. That is the one place a 45° plate must never go.
+
+A tilted plane-parallel plate in a **converging** beam is not aberration free. It adds astigmatism (plus some coma and spherical) to whatever goes through it. For the real DMSP1000L substrate — Ø2″, 5 mm thick, UV fused silica, n = 1.4525 at 852 nm — an exact 3D ray trace of the old geometry gives:
+
+| | old position (converging, f/13.6) | new position (collimated) |
+|---|---|---|
+| longitudinal astigmatism (tangential − sagittal) | **1.36 mm** | 0 |
+| RMS spot radius at best focus | 18.2 µm (Airy radius 14.2 µm) | 0 |
+| wavefront error | **0.23 λ RMS, 1.07 λ P–V** | < 10⁻⁸ λ |
+| Strehl ratio at 852 nm | **0.13** | 1.000 |
+
+The Maréchal criterion for "diffraction limited" is 0.071 λ RMS, so the old position missed it by more than 3×. Referred to the qCMOS at the old 4× magnification that is about 4.8 µm of RMS blur radius — roughly one pixel — smeared over a 4.0 µm image of the atom. The PSF was no longer diffraction limited, which is exactly the thing the NA 0.55 objective was bought for.
+
+Three details worth keeping in mind:
+
+- **Only the transmitted port was hurt.** Reflection happens at the front coated face, and a flat mirror does not care whether the beam converges. With the shortpass DMSP1000L the transmitted port is 852 nm — the qCMOS, the science camera. The 1030 nm Basler path was always fine.
+- **It scales with substrate thickness**, linearly in the astigmatism: 1.1 mm → 0.050 λ RMS (just inside the limit), 3.2 mm → 0.147 λ, 5.0 mm → 0.229 λ. A thin 1″ dichroic would have been survivable; the 2″ one is not.
+- **In a collimated beam the same plate is exactly aberration free** — a plane wave goes in, a plane wave comes out, displaced sideways but otherwise untouched, for any thickness, index, tilt and field angle. Tilting it only shifts the beam, it never aberrates it.
+
+Reproduce all of the above with
+
+```bash
+python3 -I src/plate_aberration.py            # the comparison
+python3 -I src/plate_aberration.py validate   # checks the tracer against cases with an exact answer
+```
+
+The validation confirms the tracer returns zero aberration at n = 1, reproduces the exact t(1 − 1/n) focus shift for an untilted plate, and gives an astigmatism independent of cone angle (as third-order astigmatism must be).
+
+So the dichroic moved **behind the relay**, into the collimated space after L2. That is the only place in the system where (a) the beam is collimated, (b) both wavelengths are still together, and (c) there is room for a 2″ plate.
 
 ## The plan
 
 ```
-FoV (1×1 mm) → static objective (EFL 10 mm) → M (1″/2″) → M (2″) → L1 f=150 mm (2″) → DM  Thorlabs DMSP1000L (2″ shortpass)
+FoV (1×1 mm) → static objective (EFL 10 mm, NA 0.55)   ── collimated, Ø11 mm, pupil = back aperture
+   → M1 → M2 → L1 f=150 mm (2″)                        ── intermediate image f(L1) after L1, 15×
+   → M3 → M4 → L2 (relay lens; L1 → L2 = f(L1) + f(L2))── re-collimated
+   → DM  Thorlabs DMSP1000L (2″ shortpass, 1000 nm)     ── IN THE COLLIMATED SPACE
+        T 852 nm:  → 852 nm line filters → M5 → M6 → L3 → qCMOS
+        R 1030 nm: →                       M7 → M8 → L5 → Basler
 
- T port (852 nm):  M (2″) → M (2″) → L2 f=150 mm → M (2″) → M (1″) → 852 nm line filters (≥1, last one before L3) → L3 f=40 mm (or 50) → qCMOS
- R port (1030 nm): M (2″) → M (2″) → L4 → M (2″) → M → L5 → Basler        (L4 / L5 = 100 / 40 mm current, 250 / 100 mm trial: see Variants)
+   M = (f_L1 / f_obj) × (f_last / f_L2) = 15 × f_last / f_L2
 ```
 
-All beams are at the height of the static-objective axis (4″ / 101.6 mm in the 3D model).
-Only two 150 mm achromats are available in the lab (L1, L2), so the Basler relay uses a spare **100 mm** lens (L4).
+Compared with the old plan this is also **one lens simpler**: there is a single shared relay instead of one relay per camera, so each arm needs only its last lens.
 
-### Magnification (M = 150/10 × f_last / f_relay)
+**Every lens has two steering mirrors in front of it** — M1/M2 before L1, M3/M4 before L2, M5/M6 before L3, M7/M8 before L5. The DM is deliberately *not* used as a steering element: its 1000 nm cut-on is only 30 nm from the 1030 nm line, so its angle has to stay at 45°.
 
-| Camera | relay | last lens | M | 1 µm waist | 1 mm FoV on sensor | fits sensor? |
-|---|---|---|---|---|---|---|
-| qCMOS 18.8×10.6 mm, 4.6 µm px | L2 = 150 | L3 = 40 mm | 4.0× | 4.0 µm = 0.87 px | 4.0 mm | yes |
-| qCMOS | L2 = 150 | L3 = 50 mm | 5.0× | 5.0 µm = 1.09 px | 5.0 mm | yes |
-| Basler 7.5×5.6 mm, 1.85 µm px | L4 = 100 | L5 = 40 mm | 6.0× (0.31 µm/px) | 6.0 µm | 6.0 mm | **no: 7 % over the 5.6 mm height** (usable FoV 1.25 × 0.93 mm) |
+Interference filters also want collimated light, so putting them in the collimated space after the DM (rather than near the last lens, as before) is a second, independent improvement.
 
-Full 1 mm FoV on the Basler needs f(L5) ≤ 37 mm (e.g. 35 mm → 5.25×, 0.35 µm/px).
-Relay geometry: the intermediate image is 150 mm after L1, so L1 → L2 = 300 mm and L1 → L4 = 250 mm; last lens → sensor = f.
+## Variants
 
-## Variants (separate folders: `variants/<variant>/{diagrams,3d}`)
+Only the relay lens L2 and the two last lenses differ. Pick with `QVARIANT=<variant>`; new ones are added in `src/layout.py` (`VARIANTS`).
 
-Only the Basler branch differs; the qCMOS branch (L2 = 150, L3 = 40 mm, M = 4×) and the front end are identical.
-
-| | `variants/L4-100_L5-40/` (**current plan**) | `variants/L4-250_L5-100/` (trial) |
+| | `relay150-150` (in-hand) | `relay150-250` (**recommended**) |
 |---|---|---|
-| relay lens L4 / last lens L5 | 100 mm (2″) / 40 mm (1″) | 250 mm (2″) / 100 mm (1″, assumed) |
-| Basler magnification, 1 µm waist | 15 × 40/100 = **6.0×**, 0.31 µm/px | 15 × 100/250 = **6.0×**, 0.31 µm/px (identical) |
-| L1 → L4 / L4 → L5 / L5 → sensor | 250 / 155 / 40 mm | 400 / 200 / 100 mm |
-| collimated beam between L4 and L5 | Ø7.3 mm | Ø18.3 mm → M9 **and M10 must be 2″** (a 1″ M10 clips: 10.8 mm footprint vs 8.1 mm) |
-| Basler-branch parts | M9 2″, M10 1″, L5 1″ | M9 2″, M10 2″, L5 1″ (passes with 2 mm to spare; 2″ also possible) |
-| full 1×1 mm field passes (NA 0.55)? | yes, tightest: DM ±0.75 mm | yes, tightest: DM ±0.75 mm |
-| smallest corner margin on the Basler branch | 1.0 mm (L5) | 1.3 mm (M9) |
-| table footprint of the layout (x × z, camera bodies excluded) | 555 × 335 mm (default ports) | 555 × 585 mm (default ports); the Basler arm is ~250 mm longer |
-| Basler FoV | 1 mm → 6.0 mm, 7 % over the 5.6 mm sensor height (usable 1.25 × 0.93 mm) | same; full 1 mm needs f(L5) ≤ 93 mm for this relay (e.g. 87.5 mm → 5.25×) |
+| L1 / L2 | 150 / 150 mm (both in hand) | 150 / **250 mm (buy)** |
+| last lens, qCMOS (T port) | 100 mm, 2″ (in hand) | 150 mm, 2″ (the spare achromat) |
+| last lens, Basler (R port) | 40 mm, 1″ (in hand) | **75 mm, 2″ (buy)** |
+| to buy | nothing | AC508-250 + AC508-075 (or equivalent) |
+| collimated beam after L2 | Ø11.0 mm, field ±2.86° | Ø18.3 mm, field ±1.72° |
+| qCMOS magnification | 10.0× — 1 µm waist → 10.0 µm = 2.17 px | 9.0× — 1 µm waist → 9.0 µm = 1.96 px |
+| qCMOS field | 1 mm → 10.0 mm of a 10.6 mm sensor height (94 % — little room to misalign) | 1 mm → 9.0 mm of 10.6 mm |
+| Basler magnification | 4.0× — 1 µm → 4.0 µm = 2.16 px | 4.5× — 1 µm → 4.5 µm = 2.43 px |
+| Basler field | 1 mm → 4.0 mm of 5.6 mm: fits | 1 mm → 4.5 mm of 5.6 mm: fits |
+| full 1×1 mm field through every optic | **almost**: tightest is L5 at ±0.70 mm vs the ±0.71 mm corners — the ±0.5 mm edge passes everywhere, the extreme corners of the square field clip by ~1 % | **yes**, with margin: tightest is M6 at ±0.80 mm |
+| table footprint (x × z, camera bodies included) | 925 × 392 mm | 1090 × 537 mm |
+| trade | free, slightly cramped, no corner margin on the Basler arm | two lenses, 17 % longer table, comfortable margins everywhere |
 
-Pick with `QVARIANT=<variant>`; `./build.sh <target> <variant>` builds one, `./build.sh <target>` builds both. New variants are added in `src/layout.py` (`VARIANTS`).
+Both variants fix the dichroic problem and both put the full 1 mm field on the Basler, which the old plan could not do (it overfilled the sensor height by 7 %). `relay150-250` is the recommendation: the wider collimated beam halves the field walk-off, which is what buys the margin.
 
-### Real spacings in the layout (beam path, mm; `src/layout.py`, verified by `src/check_layout.py`) — current plan; the trial differs only on the Basler branch (table above)
+### Sampling
 
-| segment | mm | rule |
-|---|---|---|
-| objective back aperture → L1 (via M1, M2) | **170** | must be ≥ 150 |
-| L1 → L2 (qCMOS branch, via DM, 2 mirrors) | 300 | f(L1) + f(L2) = 150 + 150 |
-| L1 → L4 (Basler branch, via DM, 2 mirrors) | 250 | 150 + 100 |
-| L2 → L3 (M5, M6, 2 filters) | 180 | kept short, see below |
-| L4 → L5 (M9, M10) | 155 | kept short |
-| L3 → qCMOS sensor / L5 → Basler sensor | 40 / 40 | = f of the last lens |
+Both variants sample the atom better than the old plan did. The diffraction-limited PSF at NA 0.55 and 852 nm has a FWHM of about 0.79 µm at the object, so:
 
-`check_layout.py` also confirms that the sensors sit at the image plane (M = 4.0× and 6.0×) and that no two mounts, nor a beam and a foreign mount, come within 3 mm in plan view (both port assignments).
+| | old plan (4.0×) | `relay150-150` (10.0×) | `relay150-250` (9.0×) |
+|---|---|---|---|
+| qCMOS px per PSF FWHM (4.6 µm px) | 0.69 | 1.72 | 1.55 |
 
-### Beam size / clear-aperture check  (`variants/<variant>/diagrams/beam_envelope_*.png`, `src/optics_trace.py`)
+## Why the arms are short
 
-A to-scale top view with the beam drawn through every optic (paraxial trace). Inputs: objective **NA 0.55** (EFL 10 mm → Ø11 mm collimated beam), exit pupil at the rear of the objective, FoV 1×1 mm, thin lenses, clear aperture = 90 % of the diameter (×0.707 for 45° mirrors), L4 = 2″.
-Each field point leaves the f = 10 mm objective as a collimated bundle tilted by h/10, and the bundles walk off the axis with distance, so the 1″ optics only pass the whole field if the legs after the objective and the relay lens are short.
+In any collimated space the product (beam radius) × (field half-angle) is fixed by the Lagrange invariant, here f_obj · NA · h = 0.275 mm·rad for the ±0.5 mm field edge. The footprint therefore grows as r(d) = a + θ·d away from the pupil image, and no choice of beam size beats
 
-**Current layout: the full 1×1 mm field passes every optic** (tightest element: the DM, ±0.75 mm of field vs 0.71 mm needed for the corners; the 1″ M6 / M10 and last lenses have > 25 % margin).
-For comparison, the first layout (back aperture → L1 = 425 mm, L2 → L3 = 325 mm) passed only about ±0.1 mm of the ±0.5 mm field through the 1″ mirrors, filters and last lenses.
-`src/what_if.py` reproduces both. The result scales with NA: `NA=0.4 ./build.sh envelope`.
+| element | max distance from the pupil image |
+|---|---|
+| 1″ lens or filter | ≈ 84 mm |
+| 2″ mirror at 45° | ≈ 168 mm |
+| 2″ lens | ≈ 336 mm |
 
-### Orientation on the table
+for NA 0.55 and a 1×1 mm field. That is a hard limit, not a property of this particular layout — it is why splitting in the objective's own infinity space (before L1) cannot work here: the back aperture, two steering mirrors, the DM, two more steering mirrors and a tube lens do not fit inside 168 mm. It is also why both arms **straddle** the pupil image (which sits ≈ 130 mm after L2 in `relay150-150` and ≈ 194 mm in `relay150-250`) rather than starting at it.
 
-The layout is mirrored across the objective axis so that **M1 turns toward −z** (the free side of the table; the earlier version turned toward +z). The qCMOS arm still leaves along the same direction relative to the objective (+x), and the DM, both camera arms and the T-port chain follow the mirror. Plan-view extents (mm, objective axis at z = 0, camera bodies excluded):
+## Real spacings (beam path, mm; `src/layout.py`, verified by `src/check_layout.py`)
 
-| | z range | furthest part toward the old side |
-|---|---|---|
-| current (L4 100 / L5 40), qCMOS on T | −310 … +25 | M4 (2″ mirror in the T-port jog) at +25 mm |
-| trial (L4 250 / L5 100), qCMOS on T | −560 … +25 | same M4 |
-| port-swapped variants | −345 … +90 / +95 | the 1″ / 2″ M10 of the Basler arm |
+| segment | `relay150-150` | `relay150-250` | rule |
+|---|---|---|---|
+| objective back aperture → L1 (via M1, M2) | 170 | 170 | must be ≥ 150 |
+| L1 → L2 (via M3, M4) | 300 | 400 | = f(L1) + f(L2) |
+| L2 → DM | 60 | 110 | collimated; the DM only has to clear L2's mount |
+| DM → last lens, T port (via filters, M5, M6) | 290 | 320 | collimated; set by the pupil budget above |
+| DM → last lens, R port (via M7, M8) | 155 | 240 | collimated |
+| last lens → sensor | 100 / 40 | 150 / 75 | = f of the last lens |
 
-Flipping only the T-port jog to avoid the +25 mm overhang makes M4 collide with the Basler arm, so it stays. `QMIRROR=0 ./build.sh …` rebuilds the earlier orientation.
+`check_layout.py` also confirms that each sensor sits exactly at its image plane (the marginal ray lands at zero height, and the magnifications come out at 10.0×/4.0× and 9.0×/4.5× as designed) and that no two mounts, and no beam and foreign mount, come within 3 mm in plan view — for both port assignments of both variants.
 
-### Open items
-- The beam-size check puts the objective's exit pupil at the rear of the body (70 mm from the FoV); confirm the real pupil position from the objective's drawing.
-- DMSP1000L: 1030 nm is only 30 nm above the 1000 nm cutoff; confirm its reflection at 1030 nm from the Thorlabs transmission data.
-- 3D camera bodies are approximate envelopes (qCMOS ≈ 100×100×160 mm, Basler 29×29×42 mm).
-- The "ports swapped" variant (qCMOS on R, Basler on T) needs a *longpass* DM, not the DMSP1000L. It is kept for layout comparison.
+## Orientation on the table
 
-## Contents
+The layout is mirrored across the objective axis so that **M1 turns toward −z** (the free side of the table); `QMIRROR=0` rebuilds the other handedness. Both camera arms fan away from each other at the DM, so swapping which camera sits on which port does not change the geometry.
+
+## Figures
 
 | Path | What |
 |---|---|
-| `variants/<variant>/diagrams/beam_path_ports_default.{svg,pdf,png}` | 2D diagram, qCMOS on T port, Basler on R port (current plan) |
-| `variants/<variant>/diagrams/beam_path_ports_swapped.{svg,pdf,png}` | same optics with the two camera paths swapped between DM ports |
-| `variants/<variant>/diagrams/beam_envelope_{default,swapped}.{svg,pdf,png}` | **to-scale top view with beam size** and a clear-aperture check per optic |
-| `variants/<variant>/3d/layout3d_interactive.html` | self-contained 3D viewer (open in a browser): orbit/zoom, **flip T/R ports**, iso/top/side, labels |
+| `variants/<variant>/diagrams/beam_path_ports_default.{svg,pdf,png}` | to-scale plan view, qCMOS on T, Basler on R, with the magnification and spacing panels |
+| `variants/<variant>/diagrams/beam_path_ports_swapped.{svg,pdf,png}` | the same optics with the two cameras exchanged between the DM ports |
+| `variants/<variant>/diagrams/beam_envelope_{default,swapped}.{svg,pdf,png}` | **to-scale beam width through every optic** plus the clear-aperture check, element by element |
+| `variants/<variant>/3d/layout3d_interactive.html` | self-contained 3D viewer (open in a browser): orbit/zoom, flip T/R ports, iso/top/side, labels |
 | `variants/<variant>/3d/renders/` | static PNG renders of the 3D layout |
-| `src/` | generators: `make_diagram.py` (2D schematic), `make_envelope.py` + `optics_trace.py` (beam-size check), `check_layout.py` (spacings + collisions), `what_if.py`, `layout.py` (to-scale positions), `template.html` + `build_3d.py` (3D viewer), `shot.py` (headless-Chrome renders), `cl_lib.py` (ComponentLibrary helper), `vendor/` (three.js) |
-| `archive/2026-11-20/` | previous revision (R-port relay 150 mm, last lens 50/60 mm, DM unspecified) |
-| `lib/` | local vendor datasheets (git-ignored, e.g. Hamamatsu manual) |
+
+The 2D figures are drawn directly from the to-scale model in `src/layout.py`, so a figure cannot disagree with the numbers.
+
+## Open items
+
+- Confirm the **DMSP1000L substrate** (thickness and material) against the Thorlabs datasheet. Third-party catalogues give Ø50.8 × 5 mm, UV fused silica; `src/plate_aberration.py` assumes that. It no longer matters for the design — a collimated beam does not care — but it is the number that justifies the move.
+- Confirm the **objective's exit pupil position**. The aperture budget puts it at the rear of the body, 70 mm from the FoV. A pupil further back moves the pupil image after L2 and shifts the best place for the DM.
+- **DMSP1000L at 1030 nm**: only 30 nm above the 1000 nm cut-on. Confirm the reflectance there from the Thorlabs curve. This is unchanged from the previous revision and is the main remaining risk to the Basler arm.
+- The **ports-swapped** figures need a *longpass* DM, not the DMSP1000L. They are kept for layout comparison only.
+- 3D camera bodies are approximate envelopes (qCMOS ≈ 100 × 100 × 160 mm, Basler 29 × 29 × 42 mm).
+- `relay150-150` puts 10.0 mm of field on a 10.6 mm sensor height. That is tight for alignment; consider it a reason to prefer `relay150-250`.
 
 ## Rebuild
 
 ```bash
-./fetch_library.sh      # one-off: downloads ComponentLibrary into third_party/ (not redistributed here)
-./build.sh              # both variants: 2D diagrams + beam-envelope check + 3D html     (./build.sh all  also re-renders the 3D PNGs;  ./build.sh all L4-250_L5-100  = one variant)
+./build.sh            # both variants: 2D figures + 3D html + the spacing/collision check
+./build.sh all        # also re-renders the 3D PNGs
+./build.sh all relay150-250     # one variant
+NA=0.4 ./build.sh envelope      # beam-size check at another objective NA
 ```
-Requires Python 3 (stdlib only), Inkscape (`INKSCAPE=/path/to/inkscape` if not in `/Applications`), and Google Chrome for the PNG renders.
-To change the layout edit `src/layout.py` (positions, relay lengths) or the chain definitions in `src/make_diagram.py`.
 
-## Third-party material
-- Component glyphs: **ComponentLibrary** by Alexander Franzen, CC BY-NC 3.0 (<https://www.gwoptics.org/ComponentLibrary/>). Downloaded on demand, not committed; the generated diagrams embed some glyphs, so keep the attribution and non-commercial use.
-- `src/vendor/`: three.js r147 and OrbitControls (MIT).
-- The repo's own code (`src/*.py`, `src/template.html`, `build.sh`, `fetch_library.sh`) and the layout/analysis are under the **MIT License** (`LICENSE`).
-  That license does **not** cover the third-party material above: the ComponentLibrary glyphs embedded in the generated diagrams (`variants/*/diagrams/*`) stay CC BY-NC 3.0 (non-commercial use, attribution required), and three.js keeps its own MIT notice.
+Requires **python3 (stdlib only) and Google Chrome** (used to rasterise SVG → PNG/PDF and to render the 3D views). Inkscape and the downloaded glyph library are no longer needed.
+
+| script | what |
+|---|---|
+| `src/layout.py` | the to-scale model: every position, in mm. Edit this to change the layout. |
+| `src/optics_trace.py` | paraxial (ABCD) trace through that model: beam size and field at every element |
+| `src/check_layout.py` | spacings, focus, magnification, mount collisions |
+| `src/plate_aberration.py` | the exact ray trace behind "the DM must sit in collimated light" |
+| `src/make_diagram.py`, `src/make_envelope.py`, `src/draw.py` | the 2D figures (self-contained SVG) |
+| `src/build_3d.py`, `src/template.html`, `src/shot.py` | the 3D viewer and its PNG renders |
+| `src/rasterize.py` | SVG → PNG/PDF through headless Chrome |
+
+## History
+
+`archive/` keeps the superseded revisions verbatim — figures, 3D models, scripts and their README:
+
+- `archive/2026-11-23-dm-in-converging-beam/` — the previous plan (DM 45 mm after L1, one relay per camera, L4/L5 variants). Its generators need Inkscape and the ComponentLibrary glyphs, which this revision dropped.
+- `archive/2026-11-20/` — the first diagrams.
+
+## License
+
+MIT (`LICENSE`), now covering the whole repository including the generated figures: the CC BY-NC ComponentLibrary glyphs were replaced by the self-contained drawing code in `src/draw.py`.
+`src/vendor/` keeps three.js r147 and OrbitControls under their own MIT notice. The archived figures under `archive/` still embed ComponentLibrary glyphs by Alexander Franzen and stay **CC BY-NC 3.0** (<https://www.gwoptics.org/ComponentLibrary/>).
 
 ## Changelog
-- **2026-11-23 (mirrored)**: whole layout mirrored across the objective axis (M1 now turns toward −z, qCMOS direction unchanged); all outputs of both variants regenerated; no collisions, field still passes.
-- **2026-11-23 (variants)**: added the trial L4 = 250 mm / L5 = 100 mm (same 6× Basler magnification, longer Basler arm, 2″ M10 needed); outputs split into `variants/L4-100_L5-40/` (current) and `variants/L4-250_L5-100/`; all diagrams, checks and 3D renders redone for both.
-- **2026-11-23 (compact layout)**: objective NA 0.55 and L4 = 2″ confirmed. Front end compacted (back aperture → L1 = 170 mm) and post-relay legs shortened so the full 1 mm field clears every optic; diagrams, envelope figures and 3D model regenerated; added `check_layout.py`.
-- **2026-11-23 (earlier)**: added the to-scale beam-envelope / clear-aperture check (found vignetting in the first layout); fixed the Basler sensor spacing in the 3D layout (sensor 40 mm behind L5, was 50 mm).
-- **2026-11-23**: DM = DMSP1000L. R-port relay lens 150 → 100 mm, Basler last lens 50/60 → 40 mm (M = 6×). 3D layout and diagrams regenerated; project reorganised into `src/`, `diagrams/`, `3d/`.
-- **2026-11-20**: first diagrams, port-swap variants, 3D layout.
+
+- **2026-12-22 — DM in collimated space (this revision).** Found that the dichroic sat in the converging beam, costing the transmitted 852 nm port 0.23 λ RMS of astigmatism (Strehl 0.13); verified with an exact ray trace (`src/plate_aberration.py`). Redesigned around a single shared relay with the DM in the collimated space behind it; added the Lagrange-invariant aperture budget that sets the arm lengths. New variants `relay150-150` and `relay150-250` replace `L4-100_L5-40` / `L4-250_L5-100`. Both now fit the full 1 mm field on the Basler and sample the atom better on the qCMOS. Figures redrawn from scratch without Inkscape or third-party glyphs; the whole repo is MIT.
+- **2026-11-23** and earlier: see `archive/2026-11-23-dm-in-converging-beam/README.md`.

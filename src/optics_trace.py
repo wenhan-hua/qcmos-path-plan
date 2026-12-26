@@ -27,8 +27,8 @@ def nodes(swapped):
     def nm(p):
         return {'camera': 'Sensor', 'filter': 'Filter'}.get(p['kind']) or p['label'].split()[0]
     common = [dict(kind='fov', name='FoV', x=0, z=0), dict(kind='pupil', name='Obj. back aperture', x=PUPIL_X, z=0)]
-    common += [dict(by[k], name=k) for k in ('M1', 'M2', 'L1')]
-    common.append(dict(by['DMSP1000L'] if 'DMSP1000L' in by else [p for p in P if p['kind'] == 'dm'][0], name='DM'))
+    common += [dict(by[k], name=k) for k in ('M1', 'M2', 'L1', 'M3', 'M4', 'L2')]
+    common.append(dict([p for p in P if p['kind'] == 'dm'][0], name='DM'))
     ch = {c: [dict(p, name=nm(p)) for p in P if p.get('chain') == c] for c in 'TR'}
     return L, common, ch
 
