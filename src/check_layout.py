@@ -34,30 +34,43 @@ def overlap(r1, r2, margin=0.0):
             if max(a) + margin < min(b) or max(b) + margin < min(a): return False
     return True
 
-def inside(r, x, z):
+def clearance(r, x, z):
+    """Signed distance from (x, z) to the oriented rectangle r; negative inside."""
     cx, cz, n, t, ha, hb = r
-    return abs((x - cx) * n[0] + (z - cz) * n[1]) <= ha and abs((x - cx) * t[0] + (z - cz) * t[1]) <= hb
+    du = abs((x - cx) * n[0] + (z - cz) * n[1]) - ha
+    dv = abs((x - cx) * t[0] + (z - cz) * t[1]) - hb
+    if du <= 0 and dv <= 0: return max(du, dv)
+    return math.hypot(max(du, 0.0), max(dv, 0.0))
 
-def check(swapped, verbose=True):
-    L = layout.build(swapped); P = [p for p in L['parts'] if rect(p)]
+
+MARGIN = 3.0            # mm of air we insist on, both between mounts and between a beam and a foreign mount
+
+
+def check(swapped, NA=None):
+    """Mount-vs-mount overlap, and the real BEAM ENVELOPE (not just its axis) vs every foreign mount."""
+    NA = O.DEFAULT_NA if NA is None else NA
+    brs, res, L = O.branches(swapped, NA)
+    P = [p for p in L['parts'] if rect(p)]
     R = {i: rect(p) for i, p in enumerate(P)}
     bad = []
     for i in R:
         for j in R:
             if j <= i: continue
-            if overlap(R[i], R[j], margin=-3.0): bad.append(f"mounts overlap (<3 mm clearance): {P[i]['label']}  x  {P[j]['label']}")
-    for b in L['beams']:
-        pts = b['pts']
-        for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
-            d = math.hypot(x1 - x0, z1 - z0); N = int(d / 2)
-            for i, p in enumerate(P):
-                if p['kind'] == 'fov': continue
-                # skip elements sitting on this segment (its own optics)
-                ux, uz = (x1 - x0) / d, (z1 - z0) / d; tt = (p['x'] - x0) * ux + (p['z'] - z0) * uz
-                if -1 <= tt <= d + 1 and abs(-(p['x'] - x0) * uz + (p['z'] - z0) * ux) < 1.0: continue
-                if any(inside(R[i], x0 + (x1 - x0) * k / N, z0 + (z1 - z0) * k / N) for k in range(N + 1)):
-                    bad.append(f"beam passes through the mount of {p['label']}")
+            if overlap(R[i], R[j], margin=-MARGIN):
+                bad.append(f"mounts closer than {MARGIN:g} mm: {P[i]['label']}  x  {P[j]['label']}")
+    for name, rows in brs:
+        pr = O.profile(rows)
+        own = set()                                     # optics this beam legitimately goes through
+        for i, p in enumerate(P):
+            if any(math.hypot(p['x'] - x, p['z'] - z) < 1.0 for (x, z, _e, _c) in pr): own.add(i)
+        for i, p in enumerate(P):
+            if i in own or p['kind'] == 'fov': continue
+            worst = min(((clearance(R[i], x, z) - rc), x, z) for (x, z, _e, rc) in pr)
+            if worst[0] < MARGIN:
+                bad.append(f"beam {name} passes {worst[0] + MARGIN:.1f} mm from the mount of {p['label']} "
+                           f"(need the beam edge {MARGIN:g} mm clear)")
     return bad
+
 
 def spacings(swapped):
     res, a, L = O.full(swapped, O.DEFAULT_NA)
@@ -99,5 +112,5 @@ if __name__ == '__main__':
         lim = {c: min((r for r in res['common'] + res[c] if 'h_ok' in r), key=lambda r: r['h_ok']) for c in 'TR'}
         print('  limiting element for the 1x1 mm field:', {c: (r['name'], round(r['h_ok'], 2)) for c, r in lim.items()}, '(need >= 0.50 edge / 0.71 corner)')
         bad = check(sw)
-        print('  collisions:', 'none' if not bad else '')
+        print('  clearances:', 'ok' if not bad else '')
         for b in bad: print('   -', b)

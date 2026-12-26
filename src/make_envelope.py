@@ -15,23 +15,6 @@ P, B = L['parts'], L['beams']
 V = LY.VARIANT; C = LY.CUR
 
 
-def profile(rows, step=1.5):
-    """Sample (x, z, r_edge, r_corner) along the straight segments between the traced nodes."""
-    out = []
-    for i in range(len(rows) - 1):
-        n0, n1 = rows[i], rows[i + 1]
-        d = math.hypot(n1['x'] - n0['x'], n1['z'] - n0['z'])
-        if d < 1e-9: continue
-        k = max(2, int(d / step))
-        al, be = n0.get('alpha_u', 0.0), n0.get('beta_u', 0.0)
-        for j in range(k + 1):
-            t = j / k; s = t * d
-            A = n0['alpha'] + al * s; Bq = n0['beta'] + be * s
-            out.append((n0['x'] + (n1['x'] - n0['x']) * t, n0['z'] + (n1['z'] - n0['z']) * t,
-                        abs(A) * a + abs(Bq) * O.H_EDGE, abs(A) * a + abs(Bq) * O.H_CORNER))
-    return out
-
-
 # ---- frame -------------------------------------------------------------------------------------
 S = 1.05
 PAD, TOP = 70, 108
@@ -53,7 +36,7 @@ svg.el('bg', 'rect', x=PAD - 24, y=TOP - 24, width=f'{PW + 48:.0f}', height=f'{P
 
 # ---- envelopes ---------------------------------------------------------------------------------
 def band(rows, col):
-    pr = profile(rows)
+    pr = O.profile(rows)
     for key, op in ((3, .26), (2, .40)):                    # corner bundle first, then the edge bundle on top
         pts_u, pts_d = [], []                               # offset each sample perpendicular to the local path
         for i, (x, z, re_, rc) in enumerate(pr):

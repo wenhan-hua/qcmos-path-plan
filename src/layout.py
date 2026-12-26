@@ -50,9 +50,9 @@ VARIANTS = {
         T=dict(f_last=100, last_size=2, label_last='L3  f=100 mm'),      # 2" achromat, in hand -> qCMOS at 10.0x
         R=dict(f_last=40,  last_size=1, label_last='L5  f=40 mm'),       # 1" achromat, in hand -> Basler at 4.0x
         MID=dict(L1_M3=90, JOG=130, M4_L2=80),                           # 90 + 130 + 80 = 300 = f_L1 + f_L2
-        L2_DM=60,
+        L2_DM=55,
         T_TAIL=dict(DM_F1=90, F1_F2=20, F2_M5=45, JOG=55, M6_L=80),
-        R_TAIL=dict(DM_M7=60, JOG=55, M8_L=40),
+        R_TAIL=dict(DM_M7=80, JOG=45, M8_L=35),
         note='in-hand optics only'),
     # ---------------------------------------------------------------------------------------------
     # Recommended: buy one 2" f=250 (relay L2) and one 2" f=75 (Basler last lens).  The wider collimated

@@ -61,6 +61,39 @@ def full(swapped, NA=DEFAULT_NA):
         res[c] = rows
     return res, a, L
 
+def profile(rows, step=1.5):
+    """Sample (x, z, r_edge, r_corner) along the straight segments between traced nodes.
+    alpha/beta vary linearly between elements, so the footprint radius is exact at every sample."""
+    out = []
+    for i in range(len(rows) - 1):
+        n0, n1 = rows[i], rows[i + 1]
+        d = math.hypot(n1['x'] - n0['x'], n1['z'] - n0['z'])
+        if d < 1e-9: continue
+        k = max(2, int(d / step))
+        al, be = n0.get('alpha_u', 0.0), n0.get('beta_u', 0.0)
+        for j in range(k + 1):
+            t = j / k; s_ = t * d
+            A = n0['alpha'] + al * s_; B = n0['beta'] + be * s_
+            out.append((n0['x'] + (n1['x'] - n0['x']) * t, n0['z'] + (n1['z'] - n0['z']) * t,
+                        abs(A) * a_ref() + abs(B) * H_EDGE, abs(A) * a_ref() + abs(B) * H_CORNER))
+    return out
+
+
+_A_REF = [F_OBJ * DEFAULT_NA]
+def a_ref(): return _A_REF[0]
+def set_na(na): _A_REF[0] = F_OBJ * na
+
+
+def branches(swapped, NA=DEFAULT_NA):
+    """(name, rows) for each physical beam: the shared front end and the two arms."""
+    set_na(NA)
+    res, a, L = full(swapped, NA)
+    out = [('common', res['common'])]
+    for br in 'TR':
+        out.append((br, [res['common'][-1]] + res[br]))
+    return out, res, L
+
+
 def summary(res):
     """(limiting element, its max passable field radius) over all checked elements, per branch incl. the common path."""
     out = {}

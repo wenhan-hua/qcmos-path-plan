@@ -72,7 +72,8 @@ Only the relay lens L2 and the two last lenses differ. Pick with `QVARIANT=<vari
 | Basler magnification | 4.0× — 1 µm → 4.0 µm = 2.16 px | 4.5× — 1 µm → 4.5 µm = 2.43 px |
 | Basler field | 1 mm → 4.0 mm of 5.6 mm: fits | 1 mm → 4.5 mm of 5.6 mm: fits |
 | full 1×1 mm field through every optic | **almost**: tightest is L5 at ±0.70 mm vs the ±0.71 mm corners — the ±0.5 mm edge passes everywhere, the extreme corners of the square field clip by ~1 % | **yes**, with margin: tightest is M6 at ±0.80 mm |
-| table footprint (x × z, camera bodies included) | 925 × 392 mm | 1090 × 537 mm |
+| beam edge to the nearest foreign mount | 13.2 mm | 11.4 mm |
+| table footprint (x × z, camera bodies included) | 920 × 407 mm | 1090 × 537 mm |
 | trade | free, slightly cramped, no corner margin on the Basler arm | two lenses, 17 % longer table, comfortable margins everywhere |
 
 Both variants fix the dichroic problem and both put the full 1 mm field on the Basler, which the old plan could not do (it overfilled the sensor height by 7 %). `relay150-250` is the recommendation: the wider collimated beam halves the field walk-off, which is what buys the margin.
@@ -103,12 +104,14 @@ for NA 0.55 and a 1×1 mm field. That is a hard limit, not a property of this pa
 |---|---|---|---|
 | objective back aperture → L1 (via M1, M2) | 170 | 170 | must be ≥ 150 |
 | L1 → L2 (via M3, M4) | 300 | 400 | = f(L1) + f(L2) |
-| L2 → DM | 60 | 110 | collimated; the DM only has to clear L2's mount |
+| L2 → DM | 55 | 110 | collimated; the DM only has to clear L2's mount |
 | DM → last lens, T port (via filters, M5, M6) | 290 | 320 | collimated; set by the pupil budget above |
-| DM → last lens, R port (via M7, M8) | 155 | 240 | collimated |
+| DM → last lens, R port (via M7, M8) | 160 | 240 | collimated |
 | last lens → sensor | 100 / 40 | 150 / 75 | = f of the last lens |
 
-`check_layout.py` also confirms that each sensor sits exactly at its image plane (the marginal ray lands at zero height, and the magnifications come out at 10.0×/4.0× and 9.0×/4.5× as designed) and that no two mounts, and no beam and foreign mount, come within 3 mm in plan view — for both port assignments of both variants.
+`check_layout.py` also confirms that each sensor sits exactly at its image plane (the marginal ray lands at zero height, and the magnifications come out at 10.0×/4.0× and 9.0×/4.5× as designed), and that nothing comes within 3 mm in plan view — for both port assignments of both variants.
+
+The clearance test uses the **real beam envelope**, not its axis: at every point along every beam it compares the local footprint radius with the distance to each foreign mount. That matters here. An axis-only test passed an earlier version of `relay150-150` in which the T-arm beam edge actually ran 2.4 mm *inside* the M8 mount — the axis cleared it by 0.7 mm while the Ø25 mm beam did not. Both variants now keep at least 11 mm of air between the beam edge and the nearest mount that does not belong to that beam.
 
 ## Orientation on the table
 
@@ -144,7 +147,12 @@ The 2D figures are drawn directly from the to-scale model in `src/layout.py`, so
 NA=0.4 ./build.sh envelope      # beam-size check at another objective NA
 ```
 
-Requires **python3 (stdlib only) and Google Chrome** (used to rasterise SVG → PNG/PDF and to render the 3D views). Inkscape and the downloaded glyph library are no longer needed.
+Requires **python3 (stdlib only)**, **Inkscape** and **Google Chrome**:
+
+- Inkscape tidies each SVG and exports the PNG and a print-ready PDF with the text converted to paths, so the PDF prints identically on a machine without these fonts. `INKSCAPE=/path/to/inkscape` if it is not in `/Applications`.
+- Chrome renders the 3D views to PNG, and also stands in for Inkscape if it is missing — then the PDFs keep embedded fonts instead of outlines, which is the only difference. `CHROME=/path/to/chrome` to override.
+
+The downloaded ComponentLibrary glyph library is no longer needed: the figures are drawn by `src/draw.py`.
 
 | script | what |
 |---|---|
@@ -154,7 +162,7 @@ Requires **python3 (stdlib only) and Google Chrome** (used to rasterise SVG → 
 | `src/plate_aberration.py` | the exact ray trace behind "the DM must sit in collimated light" |
 | `src/make_diagram.py`, `src/make_envelope.py`, `src/draw.py` | the 2D figures (self-contained SVG) |
 | `src/build_3d.py`, `src/template.html`, `src/shot.py` | the 3D viewer and its PNG renders |
-| `src/rasterize.py` | SVG → PNG/PDF through headless Chrome |
+| `src/rasterize.py` | SVG → PNG + print-ready PDF (Inkscape, falling back to headless Chrome) |
 
 ## History
 
@@ -170,5 +178,5 @@ MIT (`LICENSE`), now covering the whole repository including the generated figur
 
 ## Changelog
 
-- **2026-12-22 — DM in collimated space (this revision).** Found that the dichroic sat in the converging beam, costing the transmitted 852 nm port 0.23 λ RMS of astigmatism (Strehl 0.13); verified with an exact ray trace (`src/plate_aberration.py`). Redesigned around a single shared relay with the DM in the collimated space behind it; added the Lagrange-invariant aperture budget that sets the arm lengths. New variants `relay150-150` and `relay150-250` replace `L4-100_L5-40` / `L4-250_L5-100`. Both now fit the full 1 mm field on the Basler and sample the atom better on the qCMOS. Figures redrawn from scratch without Inkscape or third-party glyphs; the whole repo is MIT.
+- **2026-12-22 — DM in collimated space (this revision).** Found that the dichroic sat in the converging beam, costing the transmitted 852 nm port 0.23 λ RMS of astigmatism (Strehl 0.13); verified with an exact ray trace (`src/plate_aberration.py`). Redesigned around a single shared relay with the DM in the collimated space behind it; added the Lagrange-invariant aperture budget that sets the arm lengths. New variants `relay150-150` and `relay150-250` replace `L4-100_L5-40` / `L4-250_L5-100`. Both now fit the full 1 mm field on the Basler and sample the atom better on the qCMOS. Figures redrawn from scratch without third-party glyphs, so the whole repo is MIT; Inkscape is now used only to export them (text-to-path PDFs), with headless Chrome as a fallback. Collision checking upgraded from the beam axis to the full beam envelope, which caught the T beam clipping M8's mount in `relay150-150`; that arm was retuned.
 - **2026-11-23** and earlier: see `archive/2026-11-23-dm-in-converging-beam/README.md`.
